@@ -1,0 +1,37 @@
+name: Fork check
+on:
+  push:
+    branches: ["ci/**"]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, part: root }
+          - { os: ubuntu-latest, part: others }
+          - { os: windows-latest, part: root }
+          - { os: macos-latest, part: root }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: 1.27.x }
+      - if: matrix.part == 'root'
+        run: go test -race -count=1 -shuffle=on .
+      - if: matrix.part == 'others'
+        shell: bash
+        run: go test -race -count=1 -shuffle=on $(go list ./... | tail -n +2)
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: 1.27.x }
+      - run: go vet ./...
+      - run: go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0 run ./...
+      - run: test -z "$(go run mvdan.cc/gofumpt@latest -extra=group_params -l .)"
