@@ -1,26 +1,38 @@
-name: Windows flake check on main
+name: Reclaim test check
 on:
   push:
-    branches: ["ci/windows-flake"]
+    branches: ["ci/reclaim-fix"]
 permissions:
   contents: read
 jobs:
-  windows:
+  test:
     strategy:
       fail-fast: false
       matrix:
-        run: [1, 2]
-        part:
-          - { name: reclaim, args: "-count=150 -run TestDefaultCtx_ScheduleReclaim_ClosesTimedOutRequest" }
-          - { name: compress, args: "-count=30 -run Compress|SendFile|Static|Brotli|Zstd" }
-    name: main ${{ matrix.part.name }} ${{ matrix.run }}
-    runs-on: windows-latest
+        include:
+          - { name: "windows x150 a", os: windows-latest, args: "-count=150 -run TestDefaultCtx_ScheduleReclaim_ClosesTimedOutRequest" }
+          - { name: "windows x150 b", os: windows-latest, args: "-count=150 -run TestDefaultCtx_ScheduleReclaim_ClosesTimedOutRequest" }
+          - { name: "linux x150", os: ubuntu-latest, args: "-count=150 -run TestDefaultCtx_ScheduleReclaim_ClosesTimedOutRequest" }
+          - { name: "windows full", os: windows-latest, args: "-count=1" }
+          - { name: "linux full", os: ubuntu-latest, args: "-count=1" }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-        with: { repository: gofiber/fiber, ref: c20e461ef25075748c2ec7e1e6e27fd9f66408f9 }
+        with: { ref: cc777e0b7fbde485700fd41f5c0a16fcce988276 }
       - uses: actions/setup-go@v5
         with: { go-version: 1.27.x }
       - shell: bash
-        env: { ARGS: "${{ matrix.part.args }}" }
+        env: { ARGS: "${{ matrix.args }}" }
         run: go test -race -shuffle=on $ARGS .
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: cc777e0b7fbde485700fd41f5c0a16fcce988276 }
+      - uses: actions/setup-go@v5
+        with: { go-version: 1.27.x }
+      - run: go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0 run .
+      - run: test -z "$(go run mvdan.cc/gofumpt@latest -extra=group_params -l ctx_reclaim_test.go)"
