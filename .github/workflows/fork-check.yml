@@ -1,7 +1,7 @@
-name: Windows comparison
+name: Windows flake check on main
 on:
   push:
-    branches: ["ci/windows-compare"]
+    branches: ["ci/windows-flake"]
 permissions:
   contents: read
 jobs:
@@ -9,16 +9,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: [1, 2, 3]
-        code:
-          - { name: main, sha: c20e461ef25075748c2ec7e1e6e27fd9f66408f9 }
-          - { name: pr, sha: a8a4093e4df6eccc4f4e1f441cf529fb8827acb1 }
-    name: ${{ matrix.code.name }} ${{ matrix.run }}
+        run: [1, 2]
+        part:
+          - { name: reclaim, args: "-count=150 -run TestDefaultCtx_ScheduleReclaim_ClosesTimedOutRequest" }
+          - { name: compress, args: "-count=30 -run Compress|SendFile|Static|Brotli|Zstd" }
+    name: main ${{ matrix.part.name }} ${{ matrix.run }}
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-        with: { ref: "${{ matrix.code.sha }}", repository: "${{ matrix.code.name == 'main' && 'gofiber/fiber' || github.repository }}" }
+        with: { repository: gofiber/fiber, ref: c20e461ef25075748c2ec7e1e6e27fd9f66408f9 }
       - uses: actions/setup-go@v5
         with: { go-version: 1.27.x }
-      - run: go test -race -count=1 -shuffle=on .
+      - shell: bash
+        env: { ARGS: "${{ matrix.part.args }}" }
+        run: go test -race -shuffle=on $ARGS .
